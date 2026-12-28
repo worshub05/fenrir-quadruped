@@ -1,0 +1,7 @@
+.venv-mjx/
+mujoco_menagerie/
+runs/
+__pycache__/
+*.pyc
+*.log
+nohup.out
