@@ -33,9 +33,16 @@ class QuadrupedEnv(PipelineEnv):
         self._foot_ids = jp.array(ids)
         self._contact_z = float(mj_model.geom_size[ids[0], 0]) + 0.005
 
+        # normalise the torque penalty by each actuator's own limit, so the
+        # reward scale does not change with robot size or leg length
+        fr = mj_model.actuator_forcerange[:, 1]
+        fr = jp.where(jp.array(mj_model.actuator_forcelimited.astype(bool)),
+                      jp.array(fr), jp.ones(self._nu) * 100.0)
+        self._tau_max = jp.maximum(fr, 1e-6)
+
         self._w = dict(
             track_lin=1.5, track_ang=0.8, lin_z=-2.0, ang_xy=-0.05,
-            orient=-5.0, torque=-2e-4, act_rate=-0.01, joint_limit=-1.0,
+            orient=-5.0, torque=-0.2, act_rate=-0.01, joint_limit=-1.0,
             air_time=1.0, slip=-0.1, stand_still=-0.5,
             alive=0.2, termination=-1.0,
         )
@@ -94,7 +101,8 @@ class QuadrupedEnv(PipelineEnv):
         r["lin_z"] = self._w["lin_z"] * jp.square(lin_b[2])
         r["ang_xy"] = self._w["ang_xy"] * jp.sum(jp.square(ang_b[:2]))
         r["orient"] = self._w["orient"] * jp.sum(jp.square(up[:2]))
-        r["torque"] = self._w["torque"] * jp.sum(jp.square(ps.qfrc_actuator[6:]))
+        r["torque"] = self._w["torque"] * jp.mean(
+            jp.square(ps.qfrc_actuator[6:] / self._tau_max))
         r["act_rate"] = self._w["act_rate"] * jp.sum(
             jp.square(action - state.info["last_act"]))
         q = ps.q[7:]
