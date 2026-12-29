@@ -51,8 +51,8 @@ def progress(step, metrics):
 
 network_factory = functools.partial(
     ppo_networks.make_ppo_networks,
-    policy_hidden_layer_sizes=(128, 128, 128),
-    value_hidden_layer_sizes=(256, 256, 256),
+    policy_hidden_layer_sizes=(128, 128),
+    value_hidden_layer_sizes=(256, 256),
 )
 
 make_inference_fn, params, _ = ppo.train(
