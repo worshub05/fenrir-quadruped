@@ -15,6 +15,7 @@ def build(femur=0.40, tibia=0.40, hip_height=0.65, body_len=1.00, body_width=0.3
           body_h=0.26, torso_mass=70.0, hip_mass=4.0, femur_mass=5.0,
           tibia_mass=3.0, foot_mass=0.5, foot_r=0.045,
           payload_mass=180.0, payload_z=0.26, payload_x=0.0,
+          rider=True, rider_cg=0.35, rider_k=1500.0, rider_c=150.0,
           tau_abduct=450.0, tau_hip=750.0, tau_knee=1000.0,
           kp=4000.0, kd=100.0, scale=1.0):
     # --- scaling: lengths by s, masses by s^3, torques by s^4 ---
@@ -25,6 +26,8 @@ def build(femur=0.40, tibia=0.40, hip_height=0.65, body_len=1.00, body_width=0.3
     torso_mass, hip_mass = torso_mass*s**3, hip_mass*s**3
     femur_mass, tibia_mass, foot_mass = femur_mass*s**3, tibia_mass*s**3, foot_mass*s**3
     payload_mass = payload_mass*s**3
+    rider_cg = rider_cg*s
+    rider_k, rider_c = rider_k*s**5, rider_c*s**4
     tau_abduct, tau_hip, tau_knee = tau_abduct*s**4, tau_hip*s**4, tau_knee*s**4
     kp, kd = kp*s**4, kd*s**4
 
@@ -71,7 +74,26 @@ def build(femur=0.40, tibia=0.40, hip_height=0.65, body_len=1.00, body_width=0.3
                            f'forcerange="{-tau:.1f} {tau:.1f}"/>')
         home += [0.0, th_hip, th_knee]
 
-    hq = " ".join(f"{v:.4f}" for v in home)
+    if rider:
+        payload_xml = f"""
+      <body name="rider" pos="{payload_x:.4f} 0 {payload_z:.4f}">
+        <joint name="rider_pitch" axis="0 1 0" range="-0.5 0.5"
+               stiffness="{rider_k:.2f}" damping="{rider_c:.2f}" armature="0"/>
+        <joint name="rider_roll" axis="1 0 0" range="-0.4 0.4"
+               stiffness="{rider_k:.2f}" damping="{rider_c:.2f}" armature="0"/>
+        <geom type="box" pos="0 0 {rider_cg:.4f}"
+              size="{0.22*s:.4f} {0.14*s:.4f} {0.28*s:.4f}"
+              mass="{payload_mass:.4f}" rgba=".16 .18 .22 1"/>
+      </body>"""
+        home_rider = " 0.0000 0.0000"
+    else:
+        payload_xml = f"""
+      <geom type="box" pos="{payload_x:.4f} 0 {payload_z:.4f}"
+            size="{0.26*s:.4f} {0.14*s:.4f} {0.10*s:.4f}"
+            mass="{payload_mass:.4f}" rgba=".16 .18 .22 1"/>"""
+        home_rider = ""
+
+    hq = " ".join(f"{v:.4f}" for v in home) + home_rider
     return f"""<mujoco model="fenrir">
   <compiler angle="radian" autolimits="true"/>
   <option timestep="0.002" iterations="4" ls_iterations="8" integrator="implicitfast"/>
@@ -88,10 +110,7 @@ def build(femur=0.40, tibia=0.40, hip_height=0.65, body_len=1.00, body_width=0.3
       <freejoint/>
       <geom type="box" size="{body_len/2:.4f} {body_width/2:.4f} {body_h/2:.4f}"
             mass="{torso_mass:.4f}" rgba=".93 .95 .97 1"/>
-      <geom type="box" pos="{payload_x:.4f} 0 {payload_z:.4f}"
-            size="{0.26*s:.4f} {0.14*s:.4f} {0.10*s:.4f}"
-            mass="{payload_mass:.4f}" rgba=".16 .18 .22 1"/>
-      <site name="imu" pos="0 0 0"/>{''.join(legs_xml)}
+      <site name="imu" pos="0 0 0"/>{''.join(legs_xml)}{payload_xml}
     </body>
   </worldbody>
 
@@ -115,11 +134,12 @@ if __name__ == "__main__":
     p.add_argument("--payload-x", type=float, default=0.0)
     p.add_argument("--tau-knee", type=float, default=1000.0)
     p.add_argument("--scale", type=float, default=1.0)
+    p.add_argument("--no-rider", action="store_true")
     p.add_argument("-o", "--out", default="fenrir.xml")
     a = p.parse_args()
     xml = build(femur=a.femur, tibia=a.tibia, hip_height=a.hip_height,
                 payload_mass=a.payload, payload_x=a.payload_x,
-                tau_knee=a.tau_knee, scale=a.scale)
+                tau_knee=a.tau_knee, scale=a.scale, rider=not a.no_rider)
     os.makedirs(os.path.dirname(a.out) or ".", exist_ok=True)
     open(a.out, "w").write(xml)
     print(f"wrote {a.out}")
